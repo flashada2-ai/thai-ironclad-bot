@@ -1,8 +1,8 @@
-// thai-ironclad: battle.training Armor controller (Season 3)
+// thai-ironclad v2: battle.training Armor controller (Season 3)
 // BFS distance fields for navigation, objective assignment, halted aimed fire with lead, contact memory,
 // artillery dodging. All numbers are read from h.rules.
 const FP = 65536, FULL = 4096;
-let rules, map, side, W, H, pass, fields = new Map(), spawn, mem = new Map(), DRAFT = (globalThis.__DRAFT || ["mbt", "mbt", "scout", "scout"]);
+let rules, map, side, W, H, pass, fields = new Map(), spawn, mem = new Map(), DRAFT = (globalThis.__DRAFT || ["mbt", "mbt", "scout", "scout"]), OPT = globalThis.__OPT || { face: 1 };
 
 const ang = (ax, ay, bx, by) => Math.round(Math.atan2(by - ay, bx - ax) / (2 * Math.PI) * FULL) & (FULL - 1);
 const adiff = (a, b) => { let d = (b - a) & (FULL - 1); return d > FULL / 2 ? d - FULL : d; };
@@ -90,6 +90,7 @@ globalThis.controller = {
     spawn = map.spawns[side];
     for (const o of h.objectives || []) objField(o);
     field("centre", [[W >> 1, H >> 1]]);
+    field("home", [[spawn[0], spawn[1]]]);
   },
   tick(o) {
     const out = [];
@@ -145,7 +146,12 @@ globalThis.controller = {
       }
       // engage: direct gunners stop to shoot when target in range and we are not far from objective
       const fighting = tgt && g.mode === "direct" && tdist <= g.maxRange;
-      if (fighting && u.kind === "mbt") { goal = null; hold = true; }
+      if (fighting && u.kind === "mbt" && (!OPT.readyHalt || u.reload <= 25 || tdist > g.maxRange * 0.7)) { goal = null; hold = true; }
+      if (OPT.scoutBack && u.kind === "scout" && enemies.length) {
+        const m = live.find(x => x.kind === "mbt");
+        if (m && dist(u.x, u.y, m.x, m.y) > 5 * FP) { goal = nextWaypoint(u, field("m" + tileOf(m.x) + "," + tileOf(m.y), [[tileOf(m.x), tileOf(m.y)]])); hold = false; }
+      }
+      if (OPT.retreat && u.hp * 3 < u.maxHp && enemies.some(e => dist(u.x, u.y, e.x, e.y) < 22 * FP)) { goal = nextWaypoint(u, field("home", [[spawn[0], spawn[1]]])); hold = false; careful = false; }
       if (fighting && (u.kind === "scout") && tdist < g.maxRange * 0.6) {
         // kite: keep distance
         goal = [u.x * 2 - tgt.x, u.y * 2 - tgt.y]; careful = true;
@@ -165,13 +171,19 @@ globalThis.controller = {
       if (o.canMove) {
         if (sk.back > 0) { sk.back--; order.throttle = -FP; order.steer = (u.id & 1) ? FP : -FP; }
         else if (goal && !hold) drive(u, spec, goal, order, careful);
-        else order.throttle = 0;
+        else {
+          order.throttle = 0;
+          if (OPT.face && tgt && u.kind === "mbt" && tdist <= g.maxRange * 1.2) {
+            const d = adiff(u.heading, ang(u.x, u.y, tgt.x, tgt.y));
+            if (Math.abs(d) > 200) order.steer = Math.max(-FP, Math.min(FP, Math.round(d / Math.max(1, spec.turnRate) * FP)));
+          }
+        }
       }
       // weapons
       if (tgt) {
         if (g.mode === "direct") {
           const ss = g.shellSpeed || 3 * FP;
-          const t = tdist / ss;
+          const t = OPT.nolead ? 0 : tdist / ss;
           const rad = (tgt.heading / FULL) * 2 * Math.PI;
           const lx = Math.round(tgt.x + Math.cos(rad) * tgt.speed * t), ly = Math.round(tgt.y + Math.sin(rad) * tgt.speed * t);
           order.aimAt = [lx, ly];

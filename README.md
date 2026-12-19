@@ -7,8 +7,17 @@
 - Objectives: greedy assignment by weight / path distance, with extra units sent where enemies are near.
 - Fire control: MBTs halt to shoot (no move dispersion), lead moving targets by shell speed, fire only when aimed.
 - Contact memory (3 s), scouts kite, units dodge incoming artillery, stuck units back out.
+- v2: halted MBTs turn the hull to face their target (front armor 20 vs side 10).
 
-Local results (same engine as the ladder): 77% vs house bots, sets 17-2-1 vs the unmodified starter.
+Local results (same engine as the ladder):
+
+| version | vs hunter (40 seeds, both sides) | vs random | vs unmodified starter (sets) |
+|---|---|---|---|
+| v1 | 54-26 | 75-5 | 17-2-1 |
+| v2 | 60-20 | 77-3 | 16-1-3 |
+
+Tried and rejected for v2 (each lost ground vs v1 locally): focus fire, MBTs grouped on one objective,
+retreating damaged units, scouts trailing the MBTs, halting MBTs only when nearly reloaded, no shot leading.
 
 ```
 node local-test.mjs bot.js --seeds 10 --vs brawler,holder,hunter,random
